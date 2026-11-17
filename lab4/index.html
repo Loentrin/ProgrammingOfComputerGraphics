@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title></title>
+<style>
+body{
+	background-color: gray;
+}
+
+div{
+	display: flex;
+	justify-content: center;
+}
+
+canvas{
+	background-color: black;
+	margin: 10px;
+	max-width: 500px;
+	max-height: 500px;
+}
+
+#d2{
+	flex-direction: column;
+}
+
+.btnblock{
+	margin-left: 10px;
+	flex-direction: column;
+}
+
+button{
+	display: block;
+  	width: 100%;
+}
+
+</style>
+</head>
+<body>
+<div id="d1">
+	<div id="d2">
+		<div>
+			<canvas id="canvas"></canvas>
+		</div>
+		<div id="d3">
+			<div class="btnblock" id="d4">
+				<div>
+					<button id="addlineBtn" onclick="newLine()">Добавить линию (A)</button>
+				</div>
+				<div>
+					<button id="addcircleBtn" onclick="newCircle()">Добавить окружность (S)</button>
+				</div>
+				<div>
+					<button onclick="cncl()">Отменить (Z)</button>
+				</div>
+				<div>
+					<button onclick="clr()">Очистить (C)</button>
+				</div>
+			</div>
+			<div class="btnblock" id="d5">
+				<div>
+					<button id="btnmode1" onclick="setmode(1)">Алгоритм ЦДА</button>
+				</div>
+				<div>
+					<button id="btnmode2" onclick="setmode(2)">Алгоритм Брезенхема</button>
+				</div>
+				<div>
+					<button id="btnmode3" onclick="setmode(3)">Алгоритм Ву</button>
+				</div>
+				<div>
+					<button id="btnmode4" onclick="setmode(4)">Алгоритм Брезенхема (окружность)</button>
+				</div>
+			</div>
+			<div class="btnblock" id="d6">
+				<div>
+					<button id="displinesBtn" onclick="displayLines()">Показать/спрятать контуры (E)</button>
+				</div>
+				<div>
+					<button id="changeFieldSize" onclick="changeFieldSize()">Изменить размер поля</button>
+				</div>
+				<div>
+					<button id="stressTestBtn" onclick="stressTest()">Стресс-тест</button>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+<script>
+var canvas = document.getElementById("canvas")
+var ctx = canvas.getContext("2d")
+
+canvas.width = 500
+canvas.height = 500
+
+var canvData = {
+	active: 0,
+	size: 40,
+	zoom: 5,
+	dx: -canvas.width/2,
+	dy: -canvas.height/2,
+	adding: 0,
+	mode: 3,
+	linesDisplayed: true,
+	lineTimes: [],
+	circleTimes: [],
+	startTime: 0,
+	p: 1,
+}
+
+var mouse = {
+	x:0,
+	y:0,
+	prevX:0,
+	prevY:0,
+	worldX:0,
+	worldY:0,
+	clickStartX:0,
+	clickStartY:0,
+	down: false,
+}
+
+// (0,0) = (w,h-1)
+
+function setPixel(py, px, val=1){
+	px = Math.round(px)
+	py = Math.round(py)
+	if(pixelMap[py+canvData.size] != undefined){
+		if(pixelMap[py+canvData.size][px+canvData.size-1] != undefined) pixelMap[py+canvData.size][px+canvData.size-1] = val
+	}
+}
+
+class Line{
+	constructor(x1, y1, x2, y2){
+		this.x1 = Math.round(x1)
+		this.y1 = Math.round(y1)
+		this.x2 = Math.round(x2)
+		this.y2 = Math.round(y2)
+	}
+
+	draw(){
+		ctx.beginPath()
+		ctx.moveTo((this.x1+0.5)*canvData.zoom-canvData.dx, (this.y1-0.5)*canvData.zoom-canvData.dy)
+		ctx.lineTo((this.x2+0.5)*canvData.zoom-canvData.dx, (this.y2-0.5)*canvData.zoom-canvData.dy)
+		ctx.stroke()
+	}
+
+	rasteriseDDA(){
+		var dx = this.x2-this.x1
+		var dy = this.y2-this.y1
+		var step = 0
+		if(Math.abs(dx) > Math.abs(dy)){
+			step = Math.abs(dx)
+		}
+		else{
+			step = Math.abs(dy)
+		}
+		dx /= step
+		dy /= step
+		var cx = this.x1
+		var cy = this.y1
+		for(var i = 0; i <= step; i++){
+			setPixel(cx, cy)
+			cx += dx
+			cy += dy
+		}
+	}
+
+	rasteriseBresenham(){
+		var startX = this.x1
+		var endX = this.x2
+		var startY = this.y1
+		var endY = this.y2
+		var dx = this.x2-this.x1
+		var dy = this.y2-this.y1
+		var d = 2*dx-dy
+		var cx = startX
+		var cy = startY
+		var xi = 1
+		var yi = 1
+
+		if(Math.abs(dx) > Math.abs(dy)){
+			if(this.x1 > this.x2){
+				startX = this.x2
+				endX = this.x1
+				startY = this.y2
+				endY = this.y1
+				dx = -dx
+				dy = -dy
+			}
+			if(dy < 0){
+				dy = -dy
+				yi = -1
+			}
+			d = 2*dy-dx
+			cy = startY
+			for(cx = startX; cx <= endX; cx++){
+				setPixel(cx, cy)
+				if(d > 0){
+					cy += yi
+					d += 2*(dy-dx)
+				}
+				else{
+					d += 2*dy
+				}
+			}
+		}
+    	else{
+    		if(this.y1 > this.y2){
+				startX = this.x2
+				endX = this.x1
+				startY = this.y2
+				endY = this.y1
+				dx = -dx
+				dy = -dy
+			}
+			if(dx < 0){
+				dx = -dx
+				xi = -1
+			}
+			d = 2*dx-dy
+			cx = startX
+			for(cy = startY; cy <= endY; cy++){
+				setPixel(cx, cy)
+				if(d > 0){
+					cx += xi
+					d += 2*(dx-dy)
+				}
+				else{
+					d += 2*dx
+				}
+			}
+    	}
+	}
+
+	rasteriseWu(){
+		var startX = this.x1
+		var endX = this.x2
+		var startY = this.y1
+		var endY = this.y2
+		var dx = this.x2-this.x1
+		var dy = this.y2-this.y1
+		var xi = 1
+		var yi = 1
+		var m, n, nm, d, dl, val
+		m = 16
+		n = 256
+		nm = n/m;
+		d = 0;
+
+		if(Math.abs(dx) > Math.abs(dy)){
+			if(this.x1 > this.x2){
+				startX = this.x2
+				endX = this.x1
+				startY = this.y2
+				endY = this.y1
+				dx = -dx
+				dy = -dy
+			}
+			if(dy < 0){
+				dy = -dy
+				yi = -1
+			}
+
+			dl = Math.round(256*dy/dx)
+
+			setPixel(startX, startY)
+			setPixel(endX, endY)
+
+			while(true){
+				startX += 1
+				endX -= 1
+				if(startX > endX) break;
+				d += dl
+				if(d >= 256){
+					d %= 256
+					startY += yi
+					endY -= yi
+				}
+
+				val = Math.floor(d/16)
+				setPixel(startX, startY, 1-val/m)
+				setPixel(endX, endY, 1-val/m)
+				setPixel(startX, startY+yi, 1-(15-val)/m)
+				setPixel(endX, endY-yi, 1-(15-val)/m)
+			}
+		}
+		else{
+			if(this.y1 > this.y2){
+				startX = this.x2
+				endX = this.x1
+				startY = this.y2
+				endY = this.y1
+				dx = -dx
+				dy = -dy
+			}
+			if(dx < 0){
+				dx = -dx
+				xi = -1
+			}
+
+			dl = Math.round(256*dx/dy)
+
+			setPixel(startX, startY)
+			setPixel(endX, endY)
+
+			while(true){
+				startY += 1
+				endY -= 1
+				if(startY > endY) break;
+				d += dl
+				if(d >= 256){
+					d %= 256
+					startX += xi
+					endX -= xi
+				}
+
+				val = Math.floor(d/16)
+				setPixel(startX, startY, 1-val/m)
+				setPixel(endX, endY, 1-val/m)
+				setPixel(startX+xi, startY, 1-(15-val)/m)
+				setPixel(endX-xi, endY, 1-(15-val)/m)
+			}
+		}
+	}
+
+	rasterise(){
+		if(canvData.mode == 1){
+			this.rasteriseDDA()
+		}
+		else if(canvData.mode == 2){
+			this.rasteriseBresenham()
+		}
+		else if(canvData.mode == 3){
+			this.rasteriseWu()
+		}
+	}
+}
+
+class Circle{
+	constructor(x, y, r){
+		this.x = x
+		this.y = y
+		this.r = r
+	}
+
+	draw(){
+		ctx.beginPath()
+		ctx.arc((this.x+0.5)*canvData.zoom-canvData.dx, (this.y-0.5)*canvData.zoom-canvData.dy, this.r*canvData.zoom, 0, Math.PI*2)
+		ctx.stroke()
+	}
+
+	rasterise(){
+		var cx = 0
+		var cy = this.r
+		var delta = 2-2*this.r
+		var lDelta = 0
+		var points = []
+		while(cx <= cy){
+			points.push([cx, cy])
+			if(delta < 0){
+				lDelta = 2*delta+2*cy-1
+			}
+			else{
+				lDelta = 2*delta-2*cx-1
+			}
+
+			if((delta < 0 && lDelta < 0) || (delta > 0 && lDelta > 0)){
+				cx += 1
+				delta += 2*cx+1
+			}
+			else{
+				cx += 1
+				cy -= 1
+				delta += 2*cx-2*cy+2
+			}
+		}
+
+		for(var i = 0; i < points.length; i++){
+			setPixel(this.x+points[i][0], this.y+points[i][1])
+			setPixel(this.x+points[i][1], this.y+points[i][0])
+			setPixel(this.x-points[i][0], this.y-points[i][1])
+			setPixel(this.x-points[i][1], this.y-points[i][0])
+			setPixel(this.x-points[i][0], this.y+points[i][1])
+			setPixel(this.x-points[i][1], this.y+points[i][0])
+			setPixel(this.x+points[i][0], this.y-points[i][1])
+			setPixel(this.x+points[i][1], this.y-points[i][0])
+		}
+	}
+}
+
+var circles = []
+var lines = []
+
+var pixelMap = []
+
+for(var i = 0; i < canvData.size*2; i++){
+	pixelMap.push([])
+	for(var k = 0; k < canvData.size*2; k++){
+		pixelMap[i].push(0)
+	}
+}
+
+function clearPixelMap(){
+	canvData.adding = 0
+	for(var i = 0; i < canvData.size*2; i++){
+		for(var k = 0; k < canvData.size*2; k++){
+			pixelMap[i][k] = 0
+		}
+	}
+}
+
+function displayGrid(){
+	var gridScale = 1
+	var p = 10
+	while(canvData.zoom < p){
+		p /= 10
+		gridScale *= 10
+	}
+	canvData.p = 1
+
+	ctx.strokeStyle = "gray"
+	var limit1 = Math.min(canvData.size*2, Math.max(1, Math.floor(canvData.dx/canvData.zoom+canvData.size+1)))
+	var limit2 = Math.min(canvData.size*2, Math.max(1, Math.floor((canvas.width+canvData.dx)/canvData.zoom+canvData.size+1)))
+
+	for(var i = limit1; i <= limit2; i++){
+		if((i-1)%gridScale != 0){
+			continue;
+		}
+		ctx.beginPath()
+		ctx.moveTo((-canvData.size+i-1)*canvData.zoom-canvData.dx, -canvData.size*canvData.zoom-canvData.dy)
+		ctx.lineTo((-canvData.size+i-1)*canvData.zoom-canvData.dx, canvData.size*canvData.zoom-canvData.dy)
+		ctx.stroke()
+		if((i-1)%gridScale == 0){
+			i += gridScale-1
+		}
+	}
+
+	limit1 = Math.min(canvData.size*2, Math.max(1, Math.floor(canvData.dy/canvData.zoom+canvData.size+1)))
+	limit2 = Math.min(canvData.size*2, Math.max(1, Math.floor((canvas.height+canvData.dy)/canvData.zoom+canvData.size+1)))
+
+	for(var i = limit1; i <= limit2; i++){
+		if((i-1)%gridScale != 0){
+			continue;
+		}
+		ctx.beginPath()
+		ctx.moveTo(-canvData.size*canvData.zoom-canvData.dx, (-canvData.size+i-1)*canvData.zoom-canvData.dy)
+		ctx.lineTo(canvData.size*canvData.zoom-canvData.dx, (-canvData.size+i-1)*canvData.zoom-canvData.dy)
+		ctx.stroke()
+		if((i-1)%gridScale == 0){
+			i += gridScale-1
+		}
+	}
+
+	ctx.strokeStyle = "orange"
+	var axisLines = [0*canvData.zoom-canvData.dx, -canvData.size*canvData.zoom-canvData.dy, 0*canvData.zoom-canvData.dx, canvData.size*canvData.zoom-canvData.dy, -canvData.size*canvData.zoom-canvData.dx, 0*canvData.zoom-canvData.dy, canvData.size*canvData.zoom-canvData.dx, 0*canvData.zoom-canvData.dy]
+
+	for(var i = 0; i < axisLines.length; i++){
+		if(axisLines[i] < 5) axisLines[i] = 5
+		if(i%2 == 0 && axisLines[i] > canvas.width-20) axisLines[i] = canvas.width-20
+		if(i%2 == 1 && axisLines[i] > canvas.height-20) axisLines[i] = canvas.height-20
+	}
+
+	var boxLines = [-canvData.size*canvData.zoom-canvData.dx, -canvData.size*canvData.zoom-canvData.dy, -canvData.size*canvData.zoom-canvData.dx, canvData.size*canvData.zoom-canvData.dy, canvData.size*canvData.zoom-canvData.dx, canvData.size*canvData.zoom-canvData.dy, canvData.size*canvData.zoom-canvData.dx, -canvData.size*canvData.zoom-canvData.dy]
+
+	ctx.beginPath()
+	ctx.moveTo(axisLines[0], axisLines[1])
+	ctx.lineTo(axisLines[2], axisLines[3])
+	ctx.moveTo(axisLines[4], axisLines[5])
+	ctx.lineTo(axisLines[6], axisLines[7])
+	ctx.stroke()
+
+	ctx.beginPath()
+	ctx.moveTo(boxLines[0], boxLines[1])
+	ctx.lineTo(boxLines[2], boxLines[3])
+	ctx.lineTo(boxLines[4], boxLines[5])
+	ctx.lineTo(boxLines[6], boxLines[7])
+	ctx.closePath()
+	ctx.stroke()
+
+	ctx.font = `10px sans-serif`
+	ctx.strokeStyle = "gray"
+	limit1 = Math.min(canvData.size*2, Math.max(1, Math.floor(canvData.dx/canvData.zoom+canvData.size+1)))
+	limit2 = Math.min(canvData.size*2, Math.max(1, Math.floor((canvas.width+canvData.dx)/canvData.zoom+canvData.size+1)))
+
+	for(var i = limit1; i <= limit2+1; i++){
+		if((i-1)%gridScale != 0){
+			continue;
+		}
+		ctx.fillText(-canvData.size+i-1, (-canvData.size+i-1)*canvData.zoom-canvData.dx, axisLines[5]+10)
+		if((i-1)%gridScale == 0){
+			i += gridScale-1
+		}
+	}
+
+	limit1 = Math.min(canvData.size*2, Math.max(1, Math.floor(canvData.dy/canvData.zoom+canvData.size+1)))
+	limit2 = Math.min(canvData.size*2, Math.max(1, Math.floor((canvas.height+canvData.dy)/canvData.zoom+canvData.size+1)))
+
+	for(var i = limit1; i <= limit2+1; i++){
+		if((i-1)%gridScale != 0){
+			continue;
+		}
+		ctx.fillText(-canvData.size+i-1, axisLines[0]+5, (-canvData.size+i-1)*canvData.zoom-canvData.dy)
+		if((i-1)%gridScale == 0){
+			i += gridScale-1
+		}
+	}
+}
+
+function drawCanv(){
+	if(canvData.lineTimes.length > 0 && canvData.lineTimes.length % 10000 != 0){
+		return
+	}
+	ctx.clearRect(0, 0, canvas.width, canvas.height)
+	ctx.fillStyle = "white"
+	ctx.font = "15px serif"
+	ctx.lineWidth = 1
+
+	if(canvData.lineTimes.length > 0){
+		ctx.fillText(`${canvData.lineTimes.length} линий: ${(performance.now()-canvData.startTime)/1000}с`, 50, 50)
+		ctx.strokeStyle = "white"
+
+		if(canvData.lineTimes.length % 100 == 0){
+			var maxVal = canvData.lineTimes[0]
+			for(var i = 1; i < canvData.lineTimes.length; i++){
+				if(canvData.lineTimes[i] > maxVal){
+					maxVal = canvData.lineTimes[i]
+				}
+			}
+
+			for(var i = 0; i < canvData.lineTimes.length; i++){
+				ctx.beginPath()
+				ctx.moveTo(Math.floor(500*(i/canvData.lineTimes.length)),500)
+				ctx.lineTo(Math.floor(500*(i/canvData.lineTimes.length)),Math.floor(500-300*(canvData.lineTimes[i]/maxVal)))
+				ctx.stroke()
+			}
+		}
+		
+		return
+	}
+
+	if(canvData.circleTimes.length > 0){
+		ctx.fillText(`${canvData.circleTimes.length} окружностей: ${(performance.now()-canvData.startTime)/1000}с`, 50, 50)
+		ctx.strokeStyle = "white"
+
+		if(canvData.circleTimes.length % 100 == 0){
+			var maxVal = canvData.circleTimes[0]
+			for(var i = 1; i < canvData.circleTimes.length; i++){
+				if(canvData.circleTimes[i] > maxVal){
+					maxVal = canvData.circleTimes[i]
+				}
+			}
+
+			for(var i = 0; i < canvData.circleTimes.length; i++){
+				ctx.beginPath()
+				ctx.moveTo(Math.floor(500*(i/canvData.circleTimes.length)),500)
+				ctx.lineTo(Math.floor(500*(i/canvData.circleTimes.length)),Math.floor(500-300*(canvData.circleTimes[i]/maxVal)))
+				ctx.stroke()
+			}
+		}
+		
+		return
+	}
+
+	for(var i = 0; i < canvData.size*2; i++){
+		for(var k = 0; k < canvData.size*2; k++){
+			if(pixelMap[i][k] == 0) continue;
+			ctx.globalAlpha = pixelMap[i][k]
+
+			var boxLines = [(-canvData.size+i)*canvData.zoom-canvData.dx, (-canvData.size+k)*canvData.zoom-canvData.dy, canvData.zoom, canvData.zoom]
+
+			ctx.fillRect(boxLines[0], boxLines[1], boxLines[2], boxLines[3])
+		}
+	}
+
+	ctx.globalAlpha = 1
+
+	displayGrid()
+
+	ctx.strokeStyle = "red"
+	ctx.lineWidth = 3
+
+	if(canvData.mode != 4){
+		if(canvData.linesDisplayed){
+			for(var i = 0; i < lines.length; i++){
+				lines[i].draw()
+			}
+		}
+
+		if(canvData.adding == 1){
+			ctx.beginPath()
+			ctx.arc((Math.round(mouse.worldX)+0.5)*canvData.zoom-canvData.dx,(Math.round(mouse.worldY)-0.5)*canvData.zoom-canvData.dy,5,0,Math.PI*2)
+			ctx.stroke()
+		}
+		else if(canvData.adding == 2){
+			ctx.beginPath()
+			ctx.arc((tempLine.x1+0.5)*canvData.zoom-canvData.dx,(tempLine.y1-0.5)*canvData.zoom-canvData.dy,5,0,Math.PI*2)
+			ctx.stroke()
+			tempLine.draw()
+		}
+	}
+	else{
+		if(canvData.linesDisplayed){
+			for(var i = 0; i < circles.length; i++){
+				circles[i].draw()
+			}
+		}
+		if(canvData.adding == 1){
+			ctx.beginPath()
+			ctx.arc((Math.round(mouse.worldX)+0.5)*canvData.zoom-canvData.dx,(Math.round(mouse.worldY)-0.5)*canvData.zoom-canvData.dy,5,0,Math.PI*2)
+			ctx.stroke()
+		}
+		else if(canvData.adding == 2){
+			tempCircle.draw()
+		}
+	}
+}
+
+document.addEventListener('mousedown', function(e){
+	if(canvData.lineTimes.length == 100000){
+		canvData.lineTimes = []
+	}
+	if(canvData.circleTimes.length == 100000){
+		canvData.circleTimes = []
+	}
+	if(!canvData.active) return
+	mouse.down = true
+	mouse.clickStartX = mouse.x
+	mouse.clickStartY = mouse.y
+
+	drawCanv()
+})
+
+
+document.addEventListener('mouseup', function(e){
+	mouse.down = false
+	if(canvData.active == 0) return
+	if(Math.abs(mouse.clickStartX-mouse.x) < 5 && Math.abs(mouse.clickStartY-mouse.y) < 5){
+		if(canvData.mode != 4){
+			if(canvData.adding == 2){
+				canvData.adding = 0
+				lines.push(new Line(tempLine.x1, tempLine.y1, tempLine.x2, tempLine.y2))
+				lines[lines.length-1].rasterise()
+			}
+			else if(canvData.adding == 1){
+				canvData.adding = 2
+				tempLine.x1 = Math.round(mouse.worldX)
+				tempLine.y1 = Math.round(mouse.worldY)
+				tempLine.x2 = Math.round(mouse.worldX)
+				tempLine.y2 = Math.round(mouse.worldY)
+				document.getElementById("addlineBtn").style.opacity = 1
+			}
+			drawCanv()
+		}
+		else{
+			if(canvData.adding == 2){
+				canvData.adding = 0
+				circles.push(new Circle(tempCircle.x, tempCircle.y, tempCircle.r))
+				circles[circles.length-1].rasterise()
+			}
+			else if(canvData.adding == 1){
+				canvData.adding = 2
+				tempCircle.x = Math.round(mouse.worldX)
+				tempCircle.y = Math.round(mouse.worldY)
+				tempCircle.r = 0
+				document.getElementById("addcircleBtn").style.opacity = 1
+			}
+			drawCanv()
+		}
+	}
+})
+
+document.addEventListener('mousemove', function(e){
+	if(!canvData.active) return
+	mouse.prevX = mouse.x
+	mouse.prevY = mouse.y
+	mouse.x = e.x - canvas.getBoundingClientRect().left
+	mouse.y = e.y - canvas.getBoundingClientRect().top
+	mouse.worldX = (mouse.x + canvData.dx)/canvData.zoom
+	mouse.worldY = (mouse.y + canvData.dy)/canvData.zoom
+	if(mouse.down){
+		canvData.dx += (mouse.prevX-mouse.x)
+		canvData.dy += (mouse.prevY-mouse.y)
+		drawCanv()
+	}
+
+	if(canvData.adding == 1){
+		drawCanv()
+	}
+
+	if(canvData.mode != 4){
+		if(canvData.adding == 2){
+			tempLine.x2 = Math.round(mouse.worldX)
+			tempLine.y2 = Math.round(mouse.worldY)
+			drawCanv()
+		}
+	}
+	else{
+		if(canvData.adding == 2){
+			tempCircle.r = Math.round(Math.sqrt((mouse.worldX-tempCircle.x)**2 + (mouse.worldY-tempCircle.y)**2))
+			drawCanv()
+		}
+	}
+	
+})
+
+document.addEventListener('wheel', function(e){
+	if(!canvData.active) return
+	var sc = 0.9
+	if(e.deltaY > 0){
+		canvData.zoom *= sc
+	}
+	else{
+		canvData.zoom /= sc
+	}
+	drawCanv()
+})
+
+document.addEventListener('keydown', function(e){
+	if(e.key == "a"){
+		if(canvData.mode == 4){
+			setmode(1)
+		}
+		newLine()
+	}
+	if(e.key == "s"){
+		if(canvData.mode != 4){
+			setmode(4)
+		}
+		newCircle()
+	}
+	if(e.key == "z"){
+		cncl()
+	}
+	if(e.key == "c"){
+		clr()
+	}
+	if(e.key == "e"){
+		displayLines()
+	}
+})
+
+canvas.addEventListener("mouseenter", function(event){
+	canvData.active = 1
+})
+
+canvas.addEventListener("mouseleave", function(event){
+	canvData.active = 0
+})
+
+function newLine(){
+	canvData.adding = 1
+	document.getElementById("addcircleBtn").style.opacity = 1
+	document.getElementById("addlineBtn").style.opacity = 0.5
+}
+
+function newCircle(){
+	canvData.adding = 1
+	document.getElementById("addlineBtn").style.opacity = 1
+	document.getElementById("addcircleBtn").style.opacity = 0.5
+}
+
+function cncl(){
+	clearPixelMap()
+	if(canvData.mode != 4){
+		lines.pop()
+		for(var i = 0; i < lines.length; i++){
+			lines[i].rasterise()
+		}
+	}
+	else{
+		circles.pop()
+		for(var i = 0; i < circles.length; i++){
+			circles[i].rasterise()
+		}
+	}
+	drawCanv()
+}
+
+function clr(){
+	if(canvData.mode != 4){
+		lines = []
+	}
+	else{
+		circles = []
+	}
+	clearPixelMap()
+	drawCanv()
+}
+
+function setmode(md){
+	document.getElementById("btnmode1").style.opacity = 1
+	document.getElementById("btnmode2").style.opacity = 1
+	document.getElementById("btnmode3").style.opacity = 1
+	document.getElementById("btnmode4").style.opacity = 1
+	document.getElementById(`btnmode${md}`).style.opacity = 0.5
+	canvData.mode = md
+	canvData.adding = 0
+	clearPixelMap()
+	if(canvData.mode != 4){
+		for(var i = 0; i < lines.length; i++){
+			lines[i].rasterise()
+		}
+	}
+	else{
+		for(var i = 0; i < circles.length; i++){
+			circles[i].rasterise()
+		}
+	}
+	
+	drawCanv()
+}
+
+function displayLines(){
+	canvData.linesDisplayed = !canvData.linesDisplayed
+	document.getElementById("displinesBtn").style.opacity = 1
+	if(!canvData.linesDisplayed) document.getElementById("displinesBtn").style.opacity = 0.5
+	drawCanv()
+}
+
+function changeFieldSize(){
+	var fs = Number(prompt("Введите новый размер поля (2n*2n пикселей): "))
+	if(isNaN(fs)) return
+	if(fs <= 0) return
+	if(!Number.isFinite(fs)) return
+	if(fs > 5000) fs = 5000
+	canvData.size = fs
+	pixelMap = []
+	for(var i = 0; i < canvData.size*2; i++){
+		pixelMap.push([])
+		for(var k = 0; k < canvData.size*2; k++){
+			pixelMap[i].push(0)
+		}
+	}
+
+	if(canvData.mode != 4){
+		for(var i = 0; i < lines.length; i++){
+			lines[i].rasterise()
+		}
+	}
+	else{
+		for(var i = 0; i < circles.length; i++){
+			circles[i].rasterise()
+		}
+	}
+
+	drawCanv()
+}
+
+function testL(n){
+	canvData.lineTimes = []
+	canvData.startTime = performance.now()
+
+	for(var i = 0; i < n; i++){
+		setTimeout(function(){
+			var t = Math.random()*Math.PI*2
+		var ln = new Line(0, 0, Math.round(Math.cos(t)*canvData.size), Math.round(Math.sin(t)*canvData.size))
+		ln.rasterise()
+		canvData.lineTimes.push(performance.now()-canvData.startTime)
+		clr()
+		})
+	}
+}
+
+function testC(n){
+	canvData.circleTimes = []
+	canvData.startTime = performance.now()
+	for(var i = 0; i < n; i++){
+		setTimeout(function(){
+			var cr = new Circle(0, 0, Math.round(Math.random()*canvData.size))
+			cr.rasterise()
+			canvData.circleTimes.push(performance.now()-canvData.startTime)
+			clr()
+		})
+	}
+}
+
+function stressTest(){
+	if(canvData.mode != 4){
+		testL(100000)
+	}
+	else{
+		testC(100000)
+	}
+}
+
+setmode(1)
+var tempLine = new Line(0,0,0,0)
+var tempCircle = new Circle(0,0,0)
+lines.push(new Line(0, 0, 12, -5))
+lines[0].rasterise()
+
+circles.push(new Circle(2, 2, 5))
+drawCanv()
+</script>
+</body>
+</html>
